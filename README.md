@@ -50,6 +50,12 @@ echo "OLLAMA_HOST=your_ollama_host" >> .env
 echo "AZURE_OPENAI_API_KEY=your_azure_openai_api_key" >> .env
 echo "AZURE_OPENAI_ENDPOINT=your_azure_openai_endpoint" >> .env
 echo "AZURE_OPENAI_VERSION=your_azure_openai_version" >> .env
+# Optional: Add AWS credentials if you want to use AWS Bedrock models or embeddings
+echo "AWS_ACCESS_KEY_ID=your_aws_access_key_id" >> .env
+echo "AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key" >> .env
+echo "AWS_REGION=us-east-1" >> .env
+# Optional: Use AWS Bedrock embeddings (Amazon Titan)
+echo "DEEPWIKI_EMBEDDER_TYPE=bedrock" >> .env
 # Run with Docker Compose
 docker-compose up
 ```
@@ -60,6 +66,7 @@ For detailed instructions on using DeepWiki with Ollama and Docker, see [Ollama 
 > - Get a Google API key from [Google AI Studio](https://makersuite.google.com/app/apikey)
 > - Get an OpenAI API key from [OpenAI Platform](https://platform.openai.com/api-keys)
 > - Get Azure OpenAI credentials from [Azure Portal](https://portal.azure.com/) - create an Azure OpenAI resource and get the API key, endpoint, and API version
+> - Get AWS credentials from [AWS IAM Console](https://console.aws.amazon.com/iam/) - create access keys and enable Bedrock access in your AWS account
 
 ### Option 2: Manual Setup (Recommended)
 
@@ -78,6 +85,10 @@ OPENROUTER_API_KEY=your_openrouter_api_key
 AZURE_OPENAI_API_KEY=your_azure_openai_api_key
 AZURE_OPENAI_ENDPOINT=your_azure_openai_endpoint
 AZURE_OPENAI_VERSION=your_azure_openai_version
+# Optional: Add this if you want to use AWS Bedrock models
+AWS_ACCESS_KEY_ID=your_aws_access_key_id
+AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
+AWS_REGION=us-east-1
 # Optional: Add Ollama host if not local. default: http://localhost:11434
 OLLAMA_HOST=your_ollama_host
 ```
@@ -86,7 +97,7 @@ OLLAMA_HOST=your_ollama_host
 
 ```bash
 # Install Python dependencies
-python -m pip install poetry==1.8.2 && poetry install -C api
+pip install -r api/requirements.txt
 
 # Start the API server
 python -m api.main
@@ -119,7 +130,7 @@ DeepWiki uses AI to:
 
 1. Clone and analyze the GitHub, GitLab, or Bitbucket repository (including private repos with token authentication)
 2. Create embeddings of the code for smart retrieval
-3. Generate documentation with context-aware AI (using Google Gemini, OpenAI, OpenRouter, Azure OpenAI, or local Ollama models)
+3. Generate documentation with context-aware AI (using Google Gemini, OpenAI, OpenRouter, Azure OpenAI, AWS Bedrock, or local Ollama models)
 4. Create visual diagrams to explain code relationships
 5. Organize everything into a structured wiki
 6. Enable intelligent Q&A with the repository through the Ask feature
@@ -140,12 +151,14 @@ graph TD
     M -->|OpenRouter| E3[Generate with OpenRouter]
     M -->|Local Ollama| E4[Generate with Ollama]
     M -->|Azure| E5[Generate with Azure]
+    M -->|AWS Bedrock| E6[Generate with Bedrock]
 
     E1 --> E[Generate Documentation]
     E2 --> E
     E3 --> E
     E4 --> E
     E5 --> E
+    E6 --> E
 
     D --> F[Create Visual Diagrams]
     E --> G[Organize as Wiki]
@@ -159,7 +172,7 @@ graph TD
 
     class A,D data;
     class AA,M decision;
-    class B,C,E,F,G,AB,E1,E2,E3,E4,E5 process;
+    class B,C,E,F,G,AB,E1,E2,E3,E4,E5,E6 process;
     class H result;
 ```
 
@@ -195,6 +208,7 @@ DeepWiki now implements a flexible provider-based model selection system support
 - **OpenAI**: Default `gpt-5-nano`, also supports `gpt-5`, `4o`, etc.
 - **OpenRouter**: Access to multiple models via a unified API, including Claude, Llama, Mistral, etc.
 - **Azure OpenAI**: Default `gpt-4o`, also supports `o4-mini`, etc.
+- **AWS Bedrock**: Access to Amazon Bedrock foundation models including Claude 3, Titan, Cohere, and AI21
 - **Ollama**: Support for locally running open-source models like `llama3`
 
 ### Environment Variables
@@ -209,6 +223,12 @@ OPENROUTER_API_KEY=your_openrouter_api_key # Required for OpenRouter models
 AZURE_OPENAI_API_KEY=your_azure_openai_api_key  #Required for Azure OpenAI models
 AZURE_OPENAI_ENDPOINT=your_azure_openai_endpoint  #Required for Azure OpenAI models
 AZURE_OPENAI_VERSION=your_azure_openai_version  #Required for Azure OpenAI models
+
+# AWS Bedrock Configuration
+AWS_ACCESS_KEY_ID=your_aws_access_key_id           # Required for AWS Bedrock models
+AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key   # Required for AWS Bedrock models
+AWS_REGION=us-east-1                               # Optional, defaults to us-east-1
+AWS_ROLE_ARN=arn:aws:iam::account:role/role-name   # Optional, for IAM role assumption
 
 # OpenAI API Base URL Configuration
 OPENAI_BASE_URL=https://custom-api-endpoint.com/v1  # Optional, for custom OpenAI API endpoints
@@ -351,6 +371,9 @@ export DEEPWIKI_EMBEDDER_TYPE=openai
 # Use Google AI embeddings
 export DEEPWIKI_EMBEDDER_TYPE=google
 
+# Use AWS Bedrock embeddings (Amazon Titan)
+export DEEPWIKI_EMBEDDER_TYPE=bedrock
+
 # Use local Ollama embeddings
 export DEEPWIKI_EMBEDDER_TYPE=ollama
 ```
@@ -405,8 +428,12 @@ docker-compose up
 | `AZURE_OPENAI_API_KEY` | Azure OpenAI API key                    | No | Required only if you want to use Azure OpenAI models                                                       |
 | `AZURE_OPENAI_ENDPOINT` | Azure OpenAI endpoint                    | No | Required only if you want to use Azure OpenAI models                                                       |
 | `AZURE_OPENAI_VERSION` | Azure OpenAI version                     | No | Required only if you want to use Azure OpenAI models                                                       |
+| `AWS_ACCESS_KEY_ID` | AWS access key ID for Bedrock models                    | No | Required only if you want to use AWS Bedrock models                                                       |
+| `AWS_SECRET_ACCESS_KEY` | AWS secret access key for Bedrock models                     | No | Required only if you want to use AWS Bedrock models                                                       |
+| `AWS_REGION` | AWS region for Bedrock (default: us-east-1)                     | No | Optional, defaults to us-east-1 if not specified                                                       |
+| `AWS_ROLE_ARN` | AWS IAM role ARN for role-based authentication                     | No | Optional, for enhanced security with IAM role assumption                                                       |
 | `OLLAMA_HOST`        | Ollama Host (default: http://localhost:11434)                | No | Required only if you want to use external Ollama server                                                  |
-| `DEEPWIKI_EMBEDDER_TYPE` | Embedder type: `openai`, `google`, or `ollama` (default: `openai`) | No | Controls which embedding provider to use                                                              |
+| `DEEPWIKI_EMBEDDER_TYPE` | Embedder type: `openai`, `google`, `bedrock`, or `ollama` (default: `openai`) | No | Controls which embedding provider to use                                                              |
 | `PORT`               | Port for the API server (default: 8001)                      | No | If you host API and frontend on the same machine, make sure change port of `SERVER_BASE_URL` accordingly |
 | `SERVER_BASE_URL`    | Base URL for the API server (default: http://localhost:8001) | No |
 | `DEEPWIKI_AUTH_MODE` | Set to `true` or `1` to enable authorization mode. | No | Defaults to `false`. If enabled, `DEEPWIKI_AUTH_CODE` is required. |
@@ -414,7 +441,8 @@ docker-compose up
 
 **API Key Requirements:**
 - If using `DEEPWIKI_EMBEDDER_TYPE=openai` (default): `OPENAI_API_KEY` is required
-- If using `DEEPWIKI_EMBEDDER_TYPE=google`: `GOOGLE_API_KEY` is required  
+- If using `DEEPWIKI_EMBEDDER_TYPE=google`: `GOOGLE_API_KEY` is required
+- If using `DEEPWIKI_EMBEDDER_TYPE=bedrock`: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_REGION` are required
 - If using `DEEPWIKI_EMBEDDER_TYPE=ollama`: No API key required (local processing)
 
 Other API keys are only required when configuring and using models from the corresponding providers.
@@ -450,7 +478,9 @@ docker run -p 8001:8001 -p 3000:3000 \
   -e AZURE_OPENAI_API_KEY=your_azure_openai_api_key \
   -e AZURE_OPENAI_ENDPOINT=your_azure_openai_endpoint \
   -e AZURE_OPENAI_VERSION=your_azure_openai_version \
-
+  -e AWS_ACCESS_KEY_ID=your_aws_access_key_id \
+  -e AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key \
+  -e AWS_REGION=us-east-1 \
   -v ~/.adalflow:/root/.adalflow \
   ghcr.io/asyncfuncai/deepwiki-open:latest
 ```
@@ -482,7 +512,10 @@ echo "OPENAI_API_KEY=your_openai_api_key" >> .env
 echo "OPENROUTER_API_KEY=your_openrouter_api_key" >> .env
 echo "AZURE_OPENAI_API_KEY=your_azure_openai_api_key" >> .env
 echo "AZURE_OPENAI_ENDPOINT=your_azure_openai_endpoint" >> .env
-echo "AZURE_OPENAI_VERSION=your_azure_openai_version"  >>.env
+echo "AZURE_OPENAI_VERSION=your_azure_openai_version" >> .env
+echo "AWS_ACCESS_KEY_ID=your_aws_access_key_id" >> .env
+echo "AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key" >> .env
+echo "AWS_REGION=us-east-1" >> .env
 echo "OLLAMA_HOST=your_ollama_host" >> .env
 
 # Run the container with the .env file mounted
@@ -570,6 +603,193 @@ OpenRouter is particularly useful if you want to:
 - Compare performance across different model providers
 - Optimize for cost vs. performance based on your needs
 
+## ☁️ AWS Bedrock Integration
+
+DeepWiki supports [AWS Bedrock](https://aws.amazon.com/bedrock/) as a model provider, giving you access to high-performance foundation models from leading AI companies:
+
+- **Enterprise-Grade Models**: Access Claude 3, Amazon Titan, Cohere, and AI21 models
+- **Secure & Compliant**: Enterprise-grade security with AWS infrastructure
+- **Flexible Authentication**: Support for IAM credentials and role-based access
+- **Cost Control**: Pay-as-you-go pricing with AWS Bedrock
+- **Multiple Providers**: Choose from Anthropic, Amazon, Cohere, and AI21 models
+
+### Supported Bedrock Models
+
+#### Anthropic Claude Models (Recommended)
+- `anthropic.claude-3-sonnet-20240229-v1:0` - Balanced performance and speed (default)
+- `anthropic.claude-3-haiku-20240307-v1:0` - Fastest, most cost-effective
+- `anthropic.claude-3-opus-20240229-v1:0` - Most capable for complex tasks
+
+#### Amazon Titan Models
+- `amazon.titan-text-express-v1` - Fast and cost-effective text generation
+
+#### Cohere Models
+- `cohere.command-r-v1:0` - Optimized for RAG and enterprise use cases
+
+#### AI21 Labs Models
+- `ai21.j2-ultra-v1` - Advanced text generation capabilities
+
+### Bedrock Embeddings
+
+DeepWiki also supports using AWS Bedrock for embeddings with Amazon Titan models:
+
+#### Amazon Titan Embeddings Models
+- `amazon.titan-embed-text-v2:0` - 1,024 dimensions, optimized for semantic search (default)
+- `amazon.titan-embed-text-v1` - 1,536 dimensions, earlier version
+
+**To use Bedrock embeddings:**
+
+```bash
+# Set embedder type to bedrock
+export DEEPWIKI_EMBEDDER_TYPE=bedrock
+
+# Or add to your .env file
+echo "DEEPWIKI_EMBEDDER_TYPE=bedrock" >> .env
+```
+
+**Benefits of Bedrock Embeddings:**
+- Enterprise-grade security and compliance
+- No rate limits (pay-per-use)
+- High-quality embeddings from Amazon Titan
+- Batch processing support (100 documents per batch)
+
+### How to Use AWS Bedrock with DeepWiki
+
+#### Prerequisites
+
+1. **AWS Account**: You need an active AWS account
+2. **Bedrock Access**: Request access to Bedrock in your AWS console
+3. **Model Access**: Request access to specific models you want to use
+4. **IAM Permissions**: Ensure your credentials have `bedrock:InvokeModel` permission
+
+#### Setup Instructions
+
+**Step 1: Get Your AWS Credentials**
+
+From the AWS Console:
+1. Go to IAM → Users → Your User
+2. Create an access key (or use existing credentials)
+3. Note your `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`
+
+**Step 2: Configure DeepWiki**
+
+Add to your `.env` file:
+
+```bash
+# Required AWS Credentials
+AWS_ACCESS_KEY_ID=your_aws_access_key_id
+AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
+
+# Optional: Specify region (defaults to us-east-1)
+AWS_REGION=us-east-1
+
+# Optional: Use IAM role assumption for enhanced security
+AWS_ROLE_ARN=arn:aws:iam::123456789012:role/DeepWikiBedrockRole
+```
+
+**Step 3: Using with Docker**
+
+```bash
+docker run -p 8001:8001 -p 3000:3000 \
+  -e AWS_ACCESS_KEY_ID=your_aws_access_key_id \
+  -e AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key \
+  -e AWS_REGION=us-east-1 \
+  -v ~/.adalflow:/root/.adalflow \
+  ghcr.io/asyncfuncai/deepwiki-open:latest
+```
+
+Or with docker-compose, add to your `.env` file:
+
+```bash
+AWS_ACCESS_KEY_ID=your_aws_access_key_id
+AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
+AWS_REGION=us-east-1
+```
+
+Then run:
+
+```bash
+docker-compose up
+```
+
+**Step 4: Generate Your Wiki**
+
+1. Open [http://localhost:3000](http://localhost:3000)
+2. Enter your repository URL
+3. Click "Generate Wiki" to open configuration
+4. Select **"AWS Bedrock"** as the provider
+5. Choose your preferred model (or enter a custom model ID)
+6. Generate your wiki!
+
+### Advanced Configuration
+
+#### IAM Role-Based Authentication
+
+For enhanced security, you can use IAM role assumption:
+
+```bash
+# Set in your .env file
+AWS_ROLE_ARN=arn:aws:iam::123456789012:role/DeepWikiBedrockRole
+```
+
+This is useful for:
+- Cross-account access
+- Temporary credentials
+- Enhanced security policies
+- AWS Organizations integration
+
+#### Custom Models
+
+Bedrock supports custom and fine-tuned models. To use them:
+
+1. Select "bedrock" as provider
+2. Enable "Custom Model"
+3. Enter your custom model ARN or ID
+
+Example custom model ID:
+```
+arn:aws:bedrock:us-east-1:123456789012:custom-model/my-model
+```
+
+#### Regional Availability
+
+AWS Bedrock is available in select regions:
+- `us-east-1` (N. Virginia) - Recommended
+- `us-west-2` (Oregon)
+- `ap-southeast-1` (Singapore)
+- `eu-central-1` (Frankfurt)
+
+Check [AWS Bedrock regions](https://docs.aws.amazon.com/bedrock/latest/userguide/what-is-bedrock.html#bedrock-regions) for the latest availability.
+
+### Why Use AWS Bedrock?
+
+- **Enterprise Security**: AWS-grade security and compliance (SOC, HIPAA, etc.)
+- **No Data Training**: Your data is not used to train foundation models
+- **Reliable Infrastructure**: 99.99% SLA with AWS support
+- **Cost Optimization**: Pay only for what you use with no upfront costs
+- **Model Variety**: Access multiple leading AI models through one interface
+
+### Troubleshooting
+
+**"AWS Bedrock client not initialized"**
+- Verify your `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are set correctly
+- Ensure credentials have proper IAM permissions
+
+**"Model not found" or "Access denied"**
+- Request access to the specific model in AWS Bedrock console
+- Check that the model is available in your selected region
+
+**"Throttling" errors**
+- AWS Bedrock has request rate limits
+- Consider upgrading your service quotas in AWS Console
+- Implement retry logic (already built-in with exponential backoff)
+
+**Region-specific issues**
+- Some models are only available in specific regions
+- Set `AWS_REGION` to a region where your desired model is available
+
+For more details on AWS Bedrock configuration, see the [API README](./api/README.md).
+
 ## 🤖 Ask & DeepResearch Features
 
 ### Ask Feature
@@ -619,6 +839,7 @@ To use DeepResearch, simply toggle the "Deep Research" switch in the Ask interfa
 - **"API key not valid"**: Check that you've copied the full key correctly with no extra spaces
 - **"OpenRouter API error"**: Verify your OpenRouter API key is valid and has sufficient credits
 - **"Azure OpenAI API error"**: Verify your Azure OpenAI credentials (API key, endpoint, and version) are correct and the service is properly deployed
+- **"AWS Bedrock client not initialized"**: Verify your AWS credentials are set correctly and have proper IAM permissions for Bedrock
 
 ### Connection Problems
 - **"Cannot connect to API server"**: Make sure the API server is running on port 8001

@@ -15,6 +15,7 @@ from api.openai_client import OpenAIClient
 from api.openrouter_client import OpenRouterClient
 from api.azureai_client import AzureAIClient
 from api.dashscope_client import DashscopeClient
+from api.bedrock_client import BedrockClient
 from api.rag import RAG
 
 # Configure logging
@@ -22,7 +23,6 @@ from api.logging_config import setup_logging
 
 setup_logging()
 logger = logging.getLogger(__name__)
-
 
 # Models for the API
 class ChatMessage(BaseModel):
@@ -528,14 +528,31 @@ This file contains...
                 model_kwargs=model_kwargs,
                 model_type=ModelType.LLM
             )
+        elif request.provider == "bedrock":
+            logger.info(f"Using AWS Bedrock with model: {request.model}")
+
+            # Initialize Bedrock client
+            model = BedrockClient()
+            model_kwargs = {
+                "model": request.model,
+                "stream": True,
+                "temperature": model_config.get("temperature", 0.7),
+                "top_p": model_config.get("top_p", 0.8)
+            }
+
+            api_kwargs = model.convert_inputs_to_api_kwargs(
+                input=prompt,
+                model_kwargs=model_kwargs,
+                model_type=ModelType.LLM
+            )
         else:
             # Initialize Google Generative AI model
             model = genai.GenerativeModel(
                 model_name=model_config["model"],
                 generation_config={
-                    "temperature": model_config["temperature"],
-                    "top_p": model_config["top_p"],
-                    "top_k": model_config["top_k"]
+                    "temperature": model_config.get("temperature", 0.7),
+                    "top_p": model_config.get("top_p", 0.8),
+                    "top_k": model_config.get("top_k", 40)
                 }
             )
 
@@ -609,6 +626,22 @@ This file contains...
                 except Exception as e_azure:
                     logger.error(f"Error with Azure AI API: {str(e_azure)}")
                     error_msg = f"\nError with Azure AI API: {str(e_azure)}\n\nPlease check that you have set the AZURE_OPENAI_API_KEY, AZURE_OPENAI_ENDPOINT, and AZURE_OPENAI_VERSION environment variables with valid values."
+                    await websocket.send_text(error_msg)
+                    # Close the WebSocket connection after sending the error message
+                    await websocket.close()
+            elif request.provider == "bedrock":
+                try:
+                    # Get the response and handle it properly using the previously created api_kwargs
+                    logger.info("Making AWS Bedrock API call")
+                    response = await model.acall(api_kwargs=api_kwargs, model_type=ModelType.LLM)
+                    # Bedrock returns a complete string, not a stream
+                    if isinstance(response, str):
+                        await websocket.send_text(response)
+                    # Explicitly close the WebSocket connection after the response is complete
+                    await websocket.close()
+                except Exception as e_bedrock:
+                    logger.error(f"Error with AWS Bedrock API: {str(e_bedrock)}")
+                    error_msg = f"\nError with AWS Bedrock API: {str(e_bedrock)}\n\nPlease check that you have set the AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, and AWS_REGION environment variables with valid values."
                     await websocket.send_text(error_msg)
                     # Close the WebSocket connection after sending the error message
                     await websocket.close()
@@ -729,15 +762,36 @@ This file contains...
                             logger.error(f"Error with Azure AI API fallback: {str(e_fallback)}")
                             error_msg = f"\nError with Azure AI API fallback: {str(e_fallback)}\n\nPlease check that you have set the AZURE_OPENAI_API_KEY, AZURE_OPENAI_ENDPOINT, and AZURE_OPENAI_VERSION environment variables with valid values."
                             await websocket.send_text(error_msg)
+                    elif request.provider == "bedrock":
+                        try:
+                            # Create new api_kwargs with the simplified prompt
+                            fallback_api_kwargs = model.convert_inputs_to_api_kwargs(
+                                input=simplified_prompt,
+                                model_kwargs=model_kwargs,
+                                model_type=ModelType.LLM
+                            )
+
+                            # Get the response using the simplified prompt
+                            logger.info("Making fallback AWS Bedrock API call")
+                            fallback_response = await model.acall(api_kwargs=fallback_api_kwargs, model_type=ModelType.LLM)
+
+                            # Bedrock returns a complete string, not a stream
+                            if isinstance(fallback_response, str):
+                                await websocket.send_text(fallback_response)
+                        except Exception as e_fallback:
+                            logger.error(f"Error with AWS Bedrock API fallback: {str(e_fallback)}")
+                            error_msg = f"\nError with AWS Bedrock API fallback: {str(e_fallback)}\n\nPlease check that you have set the AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, and AWS_REGION environment variables with valid values."
+                            await websocket.send_text(error_msg)
                     else:
                         # Initialize Google Generative AI model
-                        model_config = get_model_config(request.provider, request.model)
+                        model_config_full = get_model_config(request.provider, request.model)
+                        model_kwargs_fallback = model_config_full.get("model_kwargs", {})
                         fallback_model = genai.GenerativeModel(
-                            model_name=model_config["model"],
+                            model_name=model_kwargs_fallback.get("model", "gemini-2.5-flash"),
                             generation_config={
-                                "temperature": model_config["model_kwargs"].get("temperature", 0.7),
-                                "top_p": model_config["model_kwargs"].get("top_p", 0.8),
-                                "top_k": model_config["model_kwargs"].get("top_k", 40)
+                                "temperature": model_kwargs_fallback.get("temperature", 0.7),
+                                "top_p": model_kwargs_fallback.get("top_p", 0.8),
+                                "top_k": model_kwargs_fallback.get("top_k", 40)
                             }
                         )
 

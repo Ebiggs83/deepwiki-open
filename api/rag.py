@@ -154,6 +154,11 @@ class RAG(adal.Component):
     """RAG with one repo.
     If you want to load a new repos, call prepare_retriever(repo_url_or_path) first."""
 
+    @staticmethod
+    def _document_map_func(doc):
+        """Static method to extract vector from document. Used instead of lambda for pickling support."""
+        return doc.vector
+
     def __init__(self, provider="google", model=None, use_s3: bool = False):  # noqa: F841 - use_s3 is kept for compatibility
         """
         Initialize the RAG component.
@@ -372,10 +377,29 @@ IMPORTANT FORMATTING RULES:
         logger.info(f"Loaded {len(self.transformed_docs)} documents for retrieval")
 
         # Validate and filter embeddings to ensure consistent sizes
+        original_count = len(self.transformed_docs)
         self.transformed_docs = self._validate_and_filter_embeddings(self.transformed_docs)
 
         if not self.transformed_docs:
-            raise ValueError("No valid documents with embeddings found. Cannot create retriever.")
+            # Provide more helpful error message based on embedder type
+            from api.config import get_embedder_type
+            embedder_type = get_embedder_type()
+            
+            error_msg = f"No valid documents with embeddings found out of {original_count} documents. "
+            
+            if embedder_type == 'openai':
+                error_msg += "The OpenAI embedder is configured but may be missing API key. Set OPENAI_API_KEY environment variable."
+            elif embedder_type == 'bedrock':
+                error_msg += "The AWS Bedrock embedder is configured but may be missing credentials. Set AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, and AWS_REGION environment variables."
+            elif embedder_type == 'google':
+                error_msg += "The Google embedder is configured but may be missing API key. Set GOOGLE_API_KEY environment variable."
+            elif embedder_type == 'ollama':
+                error_msg += "The Ollama embedder is configured but the model may not be available. Ensure Ollama is running and the model is installed."
+            else:
+                error_msg += f"The {embedder_type} embedder is configured but failing to generate embeddings."
+            
+            logger.error(error_msg)
+            raise ValueError(error_msg)
 
         logger.info(f"Using {len(self.transformed_docs)} documents with valid embeddings for retrieval")
 
@@ -386,7 +410,7 @@ IMPORTANT FORMATTING RULES:
                 **configs["retriever"],
                 embedder=retrieve_embedder,
                 documents=self.transformed_docs,
-                document_map_func=lambda doc: doc.vector,
+                document_map_func=self._document_map_func,
             )
             logger.info("FAISS retriever created successfully")
         except Exception as e:

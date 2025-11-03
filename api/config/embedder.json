@@ -22,6 +22,15 @@
       "task_type": "SEMANTIC_SIMILARITY"
     }
   },
+  "embedder_bedrock": {
+    "client_class": "BedrockEmbedderClient",
+    "batch_size": 100,
+    "model_kwargs": {
+      "model": "amazon.titan-embed-text-v2:0",
+      "dimensions": 1024,
+      "normalize": true
+    }
+  },
   "retriever": {
     "top_k": 20
   },

@@ -39,6 +39,7 @@ class BedrockClient(ModelClient):
         self,
         aws_access_key_id: Optional[str] = None,
         aws_secret_access_key: Optional[str] = None,
+        aws_session_token: Optional[str] = None,
         aws_region: Optional[str] = None,
         aws_role_arn: Optional[str] = None,
         *args,
@@ -49,14 +50,16 @@ class BedrockClient(ModelClient):
         Args:
             aws_access_key_id: AWS access key ID. If not provided, will use environment variable AWS_ACCESS_KEY_ID.
             aws_secret_access_key: AWS secret access key. If not provided, will use environment variable AWS_SECRET_ACCESS_KEY.
+            aws_session_token: AWS session token for temporary credentials. If not provided, will use environment variable AWS_SESSION_TOKEN.
             aws_region: AWS region. If not provided, will use environment variable AWS_REGION.
             aws_role_arn: AWS IAM role ARN for role-based authentication. If not provided, will use environment variable AWS_ROLE_ARN.
         """
         super().__init__(*args, **kwargs)
-        from api.config import AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, AWS_ROLE_ARN
+        from api.config import AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN, AWS_REGION, AWS_ROLE_ARN
 
         self.aws_access_key_id = aws_access_key_id or AWS_ACCESS_KEY_ID
         self.aws_secret_access_key = aws_secret_access_key or AWS_SECRET_ACCESS_KEY
+        self.aws_session_token = aws_session_token or AWS_SESSION_TOKEN
         self.aws_region = aws_region or AWS_REGION or "us-east-1"
         self.aws_role_arn = aws_role_arn or AWS_ROLE_ARN
         
@@ -66,12 +69,20 @@ class BedrockClient(ModelClient):
     def init_sync_client(self):
         """Initialize the synchronous AWS Bedrock client."""
         try:
+            # Build session kwargs with optional session token
+            session_kwargs = {
+                'aws_access_key_id': self.aws_access_key_id,
+                'aws_secret_access_key': self.aws_secret_access_key,
+                'region_name': self.aws_region
+            }
+            
+            # Add session token if present (required for temporary credentials)
+            if self.aws_session_token:
+                session_kwargs['aws_session_token'] = self.aws_session_token
+                log.info("Using temporary AWS credentials with session token")
+            
             # Create a session with the provided credentials
-            session = boto3.Session(
-                aws_access_key_id=self.aws_access_key_id,
-                aws_secret_access_key=self.aws_secret_access_key,
-                region_name=self.aws_region
-            )
+            session = boto3.Session(**session_kwargs)
             
             # If a role ARN is provided, assume that role
             if self.aws_role_arn:
